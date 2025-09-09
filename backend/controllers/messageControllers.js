@@ -1,4 +1,3 @@
-
 import asyncHandler from "express-async-handler";
 import Message from "../models/messageModel.js";
 import User from "../models/userModel.js";
@@ -12,7 +11,7 @@ import Chat from "../models/chatModel.js";
 const allMessages = asyncHandler(async (req, res) => {
   try {
     const messages = await Message.findAll({
-      where: { chat: req.params.chatId },
+      where: { chatId: req.params.chatId },
       include: [
         {
           model: User,
@@ -27,16 +26,18 @@ const allMessages = asyncHandler(async (req, res) => {
               model: User,
               as: "users",
               attributes: ["id", "name", "photo", "email"],
+              through: { attributes: [] }, // remove join table fields
             },
           ],
         },
       ],
+      order: [["createdAt", "ASC"]],
     });
 
     res.json(messages);
   } catch (error) {
-    res.status(400);
-    throw new Error(error.message);
+    console.error("Error fetching messages:", error);
+    res.status(500).json({ message: "Failed to fetch messages" });
   }
 });
 
@@ -49,19 +50,16 @@ const sendMessage = asyncHandler(async (req, res) => {
   const { content, chatId } = req.body;
 
   if (!content || !chatId) {
-    console.log("Invalid data passed into request");
-    return res.sendStatus(400);
+    return res.status(400).json({ message: "Invalid data passed into request" });
   }
-
-  const newMessage = {
-    sender: req.user.id, // user comes from protect middleware
-    content,
-    chat: chatId,
-  };
 
   try {
     // create message
-    let message = await Message.create(newMessage);
+    let message = await Message.create({
+      senderId: req.user.id,
+      content,
+      chatId,
+    });
 
     // fetch message with sender & chat details
     message = await Message.findOne({
@@ -70,7 +68,7 @@ const sendMessage = asyncHandler(async (req, res) => {
         {
           model: User,
           as: "senderRef",
-          attributes: ["id", "name", "photo"],
+          attributes: ["id", "name", "photo", "email"],
         },
         {
           model: Chat,
@@ -80,6 +78,7 @@ const sendMessage = asyncHandler(async (req, res) => {
               model: User,
               as: "users",
               attributes: ["id", "name", "photo", "email"],
+              through: { attributes: [] },
             },
           ],
         },
@@ -87,12 +86,15 @@ const sendMessage = asyncHandler(async (req, res) => {
     });
 
     // update latest message in chat
-    await Chat.update({ latestMessage: message.id }, { where: { id: chatId } });
+    await Chat.update(
+      { latestMessage: message.id },
+      { where: { id: chatId } }
+    );
 
     res.json(message);
   } catch (error) {
-    res.status(400);
-    throw new Error(error.message);
+    console.error("Error sending message:", error);
+    res.status(500).json({ message: "Failed to send message" });
   }
 });
 
