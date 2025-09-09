@@ -39,6 +39,8 @@ User.prototype.matchPassword = async function (enteredPassword) {
   return await bcrypt.compare(enteredPassword, this.password);
 };
 
+
+
 // Hook to hash password before saving
 User.beforeSave(async (user) => {
   if (user.changed("password")) {

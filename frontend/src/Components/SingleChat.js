@@ -20,7 +20,13 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPaperPlane } from "@fortawesome/free-solid-svg-icons";
 import io from "socket.io-client";
 
-const ENDPOINT = "https://chat-stream-6uay.onrender.com";
+// ✅ Handle local vs deployed backend
+const API_BASE_URL =
+  process.env.REACT_APP_API_URL || "http://localhost:8081";
+const ENDPOINT =
+  process.env.REACT_APP_SOCKET_URL || "http://localhost:8081";
+
+
 let socket, selectedChatCompare;
 
 const SingleChat = ({ fetchAgain, setFetchAgain }) => {
@@ -31,18 +37,25 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
   const [typing, setTyping] = useState(false);
   const [istyping, setIsTyping] = useState(false);
   const toast = useToast();
-  const { user, selectedChat, setSelectedChat, notification, setNotification } = ChatState();
+  const { user, selectedChat, setSelectedChat, notification, setNotification } =
+    ChatState();
 
   const handleSpeechResult = (result) => setNewMessage(result);
 
   const countNewlines = (text) => (text.match(/\n/g) || []).length;
 
+  // ✅ Fetch messages with correct API URL
   const fetchMessages = async () => {
     if (!selectedChat) return;
     try {
       setLoading(true);
-      const config = { headers: { Authorization: `Bearer ${user.token}` } };
-      const { data } = await axios.get(`/api/message/${selectedChat._id}`, config);
+      const config = {
+        headers: { Authorization: `Bearer ${user.token}` },
+      };
+      const { data } = await axios.get(
+        `${API_BASE_URL}/api/message/${selectedChat._id}`,
+        config
+      );
       setMessages(data);
       setLoading(false);
       socket.emit("join chat", selectedChat._id);
@@ -59,13 +72,23 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     }
   };
 
+  // ✅ Send message with correct API URL
   const sendMessage = async () => {
     if (!newMessage.trim()) return;
     socket.emit("stop typing", selectedChat._id);
     try {
-      const config = { headers: { "Content-type": "application/json", Authorization: `Bearer ${user.token}` } };
+      const config = {
+        headers: {
+          "Content-type": "application/json",
+          Authorization: `Bearer ${user.token}`,
+        },
+      };
       const messageContent = newMessage.replace(/\n/g, "<br>");
-      const { data } = await axios.post("/api/message", { content: messageContent, chatId: selectedChat }, config);
+      const { data } = await axios.post(
+        `${API_BASE_URL}/api/message`,
+        { content: messageContent, chatId: selectedChat._id },
+        config
+      );
       socket.emit("new message", data);
       setMessages([...messages, data]);
       setNewMessage("");
@@ -101,12 +124,19 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     }, 1000);
   };
 
+  // ✅ Setup socket only once
   useEffect(() => {
     socket = io(ENDPOINT);
     socket.emit("setup", user);
     socket.on("connected", () => setSocketConnected(true));
     socket.on("typing", () => setIsTyping(true));
     socket.on("stop typing", () => setIsTyping(false));
+
+    return () => {
+      socket.off("connected");
+      socket.off("typing");
+      socket.off("stop typing");
+    };
   }, [user]);
 
   useEffect(() => {
@@ -116,19 +146,23 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     selectedChatCompare = selectedChat;
   }, [selectedChat]);
 
+  // ✅ Handle new messages
   useEffect(() => {
     socket.on("message recieved", (newMessageRecieved) => {
-      if (!selectedChatCompare || selectedChatCompare._id !== newMessageRecieved.chat._id) {
-        if (!notification.includes(newMessageRecieved)) {
+      if (
+        !selectedChatCompare ||
+        selectedChatCompare._id !== newMessageRecieved.chat._id
+      ) {
+        if (!notification.find((n) => n._id === newMessageRecieved._id)) {
           setNotification([newMessageRecieved, ...notification]);
           setFetchAgain(!fetchAgain);
         }
       } else {
-        setMessages([...messages, newMessageRecieved]);
+        setMessages((prev) => [...prev, newMessageRecieved]);
         setFetchAgain(!fetchAgain);
       }
     });
-  });
+  }, [notification, fetchAgain]);
 
   return (
     <>
@@ -183,7 +217,13 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
             }}
           >
             {loading ? (
-              <Spinner size="xl" w={20} h={20} alignSelf="center" margin="auto" />
+              <Spinner
+                size="xl"
+                w={20}
+                h={20}
+                alignSelf="center"
+                margin="auto"
+              />
             ) : (
               <ScrollableChat messages={messages} />
             )}
@@ -223,7 +263,12 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
           </FormControl>
         </>
       ) : (
-        <Box display="flex" alignItems="center" justifyContent="center" h="100%">
+        <Box
+          display="flex"
+          alignItems="center"
+          justifyContent="center"
+          h="100%"
+        >
           <Text fontSize="3xl" pb={3}>
             Click on a user to start chatting
           </Text>

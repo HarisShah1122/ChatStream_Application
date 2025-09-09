@@ -14,19 +14,18 @@ import {
   useToast,
   Box,
   IconButton,
-  Spinner,
   useMediaQuery,
   Text,
 } from "@chakra-ui/react";
 import axios from "axios";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { ChatState } from "../context/chatProvider.js";
 import UserBadgeItem from "./UserAvatar/UserBadgeItem.js";
 import UserListItem from "./UserAvatar/UserListItem.js";
 
 const UpdateGroupChatModal = ({ fetchAgain, setFetchAgain, fetchMessages }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
-  const [groupChatName, setGroupChatName] = useState();
+  const [groupChatName, setGroupChatName] = useState("");
   const [search, setSearch] = useState("");
   const [searchResult, setSearchResult] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -37,75 +36,69 @@ const UpdateGroupChatModal = ({ fetchAgain, setFetchAgain, fetchMessages }) => {
   const [isSmallScreen] = useMediaQuery("(max-width: 600px)");
   const [isVerySmallScreen] = useMediaQuery("(max-width: 370px)");
 
-  const isAdmin = selectedChat.groupAdmin?._id === user._id;
+  const isAdmin = selectedChat?.groupAdmin === user._id;
 
-  const handleSearch = async (search) => {
-    setSearch(search);
-    if (!search) {
-      setSearchResult([]);
-      return;
-    }
+  const handleSearch = useCallback(
+    async (searchTerm) => {
+      if (!searchTerm) {
+        setSearchResult([]);
+        return;
+      }
 
-    try {
-      setLoading(true);
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
-      const { data } = await axios.get(`/api/user?search=${search}`, config);
-      console.log(data);
-      setLoading(false);
-      setSearchResult(data);
-    } catch (error) {
-      toast({
-        title: "Error Occurred",
-        description: "Failed to Load the Search Results",
-        status: "error",
-        duration: 2000,
-        isClosable: true,
-        position: "bottom-left",
-      });
-      setLoading(false);
-    }
-  };
+      try {
+        setLoading(true);
+        const config = {
+          headers: { Authorization: `Bearer ${user.token}` },
+        };
+        const { data } = await axios.get(`/api/user?search=${searchTerm}`, config);
+        setSearchResult(data);
+      } catch (error) {
+        toast({
+          title: "Error Occurred",
+          description: "Failed to Load the Search Results",
+          status: "error",
+          duration: 2000,
+          isClosable: true,
+          position: "bottom-left",
+        });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [user.token, toast]
+  );
+
+  useEffect(() => {
+    handleSearch(search);
+  }, [search, handleSearch]);
 
   const handleRename = async () => {
     if (!groupChatName) return;
 
     try {
       setRenameLoading(true);
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
+      const config = { headers: { Authorization: `Bearer ${user.token}` } };
       const { data } = await axios.put(
         `/api/chat/rename`,
-        {
-          chatId: selectedChat._id,
-          chatName: groupChatName,
-        },
+        { chatId: selectedChat._id, chatName: groupChatName },
         config
       );
 
-      console.log(data._id);
-      // setSelectedChat("");
       setSelectedChat(data);
       setFetchAgain(!fetchAgain);
-      setRenameLoading(false);
     } catch (error) {
       toast({
         title: "Error Occurred!",
-        description: error.response.data.message,
+        description: error.response?.data?.message || error.message,
         status: "error",
         duration: 2000,
         isClosable: true,
         position: "bottom",
       });
+    } finally {
       setRenameLoading(false);
+      setGroupChatName("");
     }
-    setGroupChatName("");
   };
 
   const handleAddUser = async (user1) => {
@@ -133,35 +126,28 @@ const UpdateGroupChatModal = ({ fetchAgain, setFetchAgain, fetchMessages }) => {
 
     try {
       setLoading(true);
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
+      const config = { headers: { Authorization: `Bearer ${user.token}` } };
       const { data } = await axios.put(
         `/api/chat/groupadd`,
-        {
-          chatId: selectedChat._id,
-          userId: user1._id,
-        },
+        { chatId: selectedChat._id, userId: user1._id },
         config
       );
 
       setSelectedChat(data);
       setFetchAgain(!fetchAgain);
-      setLoading(false);
     } catch (error) {
       toast({
         title: "Error Occurred",
-        description: error.response.data.message,
+        description: error.response?.data?.message || error.message,
         status: "error",
         duration: 2000,
         isClosable: true,
         position: "bottom",
       });
+    } finally {
       setLoading(false);
+      setGroupChatName("");
     }
-    setGroupChatName("");
   };
 
   const handleRemove = async (user1) => {
@@ -178,58 +164,38 @@ const UpdateGroupChatModal = ({ fetchAgain, setFetchAgain, fetchMessages }) => {
 
     try {
       setLoading(true);
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
+      const config = { headers: { Authorization: `Bearer ${user.token}` } };
       const { data } = await axios.put(
         `/api/chat/groupremove`,
-        {
-          chatId: selectedChat._id,
-          userId: user1._id,
-        },
+        { chatId: selectedChat._id, userId: user1._id },
         config
       );
 
-      user1._id === user._id ? setSelectedChat() : setSelectedChat(data);
+      user1._id === user._id ? setSelectedChat("") : setSelectedChat(data);
       setFetchAgain(!fetchAgain);
       fetchMessages();
-      setLoading(false);
     } catch (error) {
       toast({
         title: "Error Occurred",
-        description: error.response.data.message,
+        description: error.response?.data?.message || error.message,
         status: "error",
         duration: 2000,
         isClosable: true,
         position: "bottom",
       });
+    } finally {
       setLoading(false);
+      setGroupChatName("");
     }
-    setGroupChatName("");
   };
-  useEffect(() => {
-    handleSearch(search);
-  }, [search]);
 
   const handleDeleteGroup = async () => {
     try {
       setLoading(true);
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
-
-      const response = await axios.delete(
-        `/api/chat/groupdelete/${selectedChat._id}`,
-        config
-      );
+      const config = { headers: { Authorization: `Bearer ${user.token}` } };
+      const response = await axios.delete(`/api/chat/groupdelete/${selectedChat._id}`, config);
 
       if (response.status === 200) {
-        // The chat has been deleted successfully
-        // You can handle any necessary actions here, such as updating the UI.
         toast({
           title: "Group deleted successfully",
           status: "success",
@@ -240,36 +206,28 @@ const UpdateGroupChatModal = ({ fetchAgain, setFetchAgain, fetchMessages }) => {
         onClose();
         setSelectedChat("");
         setFetchAgain(!fetchAgain);
-        setLoading(false);
       }
     } catch (error) {
-      // Handle any errors that occur during the deletion process
       toast({
         title: "Failed to delete group",
-        description: error.response.data.message,
+        description: error.response?.data?.message || error.message,
         status: "error",
         duration: 2000,
         isClosable: true,
         position: "bottom",
       });
+    } finally {
       setLoading(false);
     }
   };
 
   return (
     <>
-      <IconButton
-        display={{ base: "flex" }}
-        icon={<ViewIcon />}
-        onClick={onOpen}
-        bg={"transparent"}
-      />
+      <IconButton display={{ base: "flex" }} icon={<ViewIcon />} onClick={onOpen} bg="transparent" />
 
       <Modal onClose={onClose} isOpen={isOpen} isCentered>
         <ModalOverlay />
-        <ModalContent
-          w={isSmallScreen ? (isVerySmallScreen ? "90%" : "70%") : "50%"}
-        >
+        <ModalContent w={isSmallScreen ? (isVerySmallScreen ? "90%" : "70%") : "50%"}>
           <ModalHeader
             display="flex"
             justifyContent="center"
@@ -297,18 +255,15 @@ const UpdateGroupChatModal = ({ fetchAgain, setFetchAgain, fetchMessages }) => {
                 mb={2}
                 value={groupChatName}
                 onChange={(e) => setGroupChatName(e.target.value)}
-                borderColor={"black"}
+                borderColor="black"
               />
               <Button
                 variant="solid"
-                bg={"#b601b37d"}
-                color={"white"}
+                bg="#b601b37d"
+                color="white"
                 ml={1}
                 isLoading={renameloading}
                 onClick={handleRename}
-                borderColor="black"
-                // fontSize={isSmallScreen ? "10px" : "15px"}
-                // width={isSmallScreen ? "10%" : "20%"}
               >
                 Rename
               </Button>
@@ -316,8 +271,7 @@ const UpdateGroupChatModal = ({ fetchAgain, setFetchAgain, fetchMessages }) => {
             <FormControl>
               <Input
                 placeholder="Add User to group"
-                // mb={1}
-                onChange={(e) => handleSearch(e.target.value)}
+                onChange={(e) => setSearch(e.target.value)}
                 borderColor="black"
               />
             </FormControl>
@@ -325,22 +279,14 @@ const UpdateGroupChatModal = ({ fetchAgain, setFetchAgain, fetchMessages }) => {
             {loading ? (
               <div>Loading...</div>
             ) : (
-              <Box
-                w="100%"
-                maxHeight="150px" // Set a maximum height for the container
-                overflowY="auto" // Add a scrollbar when content exceeds the maximum height
-              >
+              <Box w="100%" maxHeight="150px" overflowY="auto">
                 {searchResult?.map((user) => (
-                  <UserListItem
-                    key={user._id}
-                    user={user}
-                    handleFunction={() => handleAddUser(user)}
-                  />
+                  <UserListItem key={user._id} user={user} handleFunction={() => handleAddUser(user)} />
                 ))}
               </Box>
             )}
           </ModalBody>
-          <ModalFooter display={"flex"} justifyContent={"space-between"}>
+          <ModalFooter display="flex" justifyContent="space-between">
             {isAdmin && (
               <Text fontSize="20px" color="#38B2AC" mr={1}>
                 Admin
@@ -351,21 +297,17 @@ const UpdateGroupChatModal = ({ fetchAgain, setFetchAgain, fetchMessages }) => {
               colorScheme="red"
               mr={1}
               fontSize={isSmallScreen ? "12px" : "17px"}
-              // fontSize={"auto"}
-              // width={isSmallScreen ? "10%" : "20%"}
             >
               Leave Group
             </Button>
             {isAdmin && (
-              <>
-                <Button
-                  colorScheme="red"
-                  onClick={handleDeleteGroup}
-                  fontSize={isSmallScreen ? "12px" : "17px"}
-                >
-                  Delete Group
-                </Button>
-              </>
+              <Button
+                colorScheme="red"
+                onClick={handleDeleteGroup}
+                fontSize={isSmallScreen ? "12px" : "17px"}
+              >
+                Delete Group
+              </Button>
             )}
           </ModalFooter>
         </ModalContent>

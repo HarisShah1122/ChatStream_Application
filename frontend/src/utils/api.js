@@ -1,17 +1,16 @@
 import axios from "axios";
 
-const API = process.env.REACT_APP_API_URL || "http://localhost:8081/api";
+const API_BASE_URL =
+  process.env.REACT_APP_API_URL || "http://localhost:8081";
 
 export const api = axios.create({
-  baseURL: API,
-  headers: { "Content-Type": "application/json" },
+  baseURL: `${API_BASE_URL}/api`,
+  withCredentials: true,
 });
 
-// Auto attach token if exists
+// ✅ Automatically attach token to every request
 api.interceptors.request.use((config) => {
-  const userInfo = localStorage.getItem("userInfo")
-    ? JSON.parse(localStorage.getItem("userInfo"))
-    : null;
+  const userInfo = JSON.parse(localStorage.getItem("userInfo"));
   if (userInfo?.token) {
     config.headers.Authorization = `Bearer ${userInfo.token}`;
   }

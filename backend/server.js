@@ -1,3 +1,4 @@
+// backend/server.js
 import express from "express";
 import dotenv from "dotenv";
 import config from "./config/config.js";
@@ -10,38 +11,32 @@ import { notFound, errorHandler } from "./middleware/errorMiddleware.js";
 import { Server } from "socket.io";
 import path from "path";
 import { fileURLToPath } from "url";
-import cors from "cors"; // ✅ Import CORS
+import cors from "cors";
 
 // Fix __dirname for ES modules
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const webapp = express();
 dotenv.config();
 
-// ✅ Enable CORS for frontend (localhost:3000)
-// ✅ Enable CORS globally
+const webapp = express();
+
+// ✅ Allow both local dev & deployed frontend
+const allowedOrigins = [
+  "http://localhost:3000",
+  "https://chat-stream-6uay.onrender.com",
+];
+
 webapp.use(
   cors({
-    origin: "http://localhost:3000", // React frontend
+    origin: allowedOrigins,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
     credentials: true,
   })
 );
 
-// ✅ Explicitly handle preflight requests
-webapp.options("*", (req, res) => {
-  res.header("Access-Control-Allow-Origin", "http://localhost:3000");
-  res.header(
-    "Access-Control-Allow-Headers",
-    "Origin, X-Requested-With, Content-Type, Accept, Authorization"
-  );
-  res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-  res.sendStatus(200);
-});
-
-// ✅ Make sure preflight requests are handled
+// ✅ Handle preflight requests
 webapp.options("*", cors());
 
 webapp.use(express.json());
@@ -51,7 +46,7 @@ webapp.use("/api/user", userRoutes);
 webapp.use("/api/chat", chatRoutes);
 webapp.use("/api/message", messageRoutes);
 
-// Serve frontend in production
+// ✅ Serve frontend in production
 if (process.env.NODE_ENV === "production") {
   webapp.use(express.static(path.join(__dirname, "frontend/build")));
   webapp.get("*", (req, res) => {
@@ -67,19 +62,19 @@ if (process.env.NODE_ENV === "production") {
 webapp.use(notFound);
 webapp.use(errorHandler);
 
-const port = config.port || 8080;
+const port = config.port || 8081;
 const server = webapp.listen(port, () =>
-  console.log(`The server started at port ${port}`.blue.bold)
+  console.log(`✅ Server running at port ${port}`.blue.bold)
 );
 
 // ✅ Socket.IO setup
 const io = new Server(server, {
   pingTimeout: 60000,
-  cors: { origin: "http://localhost:3000" },
+  cors: { origin: allowedOrigins },
 });
 
 io.on("connection", (socket) => {
-  console.log("Connected to socket.io");
+  console.log("⚡ New client connected to socket.io");
 
   socket.on("setup", (userData) => {
     socket.join(userData.id);
@@ -88,7 +83,7 @@ io.on("connection", (socket) => {
 
   socket.on("join chat", (room) => {
     socket.join(room);
-    console.log("User Joined Room: " + room);
+    console.log("User joined room: " + room);
   });
 
   socket.on("typing", (room) => socket.in(room).emit("typing"));
@@ -105,12 +100,12 @@ io.on("connection", (socket) => {
   });
 
   socket.off("setup", () => {
-    console.log("User is disconnected");
+    console.log("❌ User disconnected (setup off)");
     socket.leaveAll();
   });
 
   socket.on("disconnect", () => {
-    console.log("Socket disconnected");
+    console.log("❌ Socket fully disconnected");
     socket.leaveAll();
   });
 });

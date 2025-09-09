@@ -10,14 +10,18 @@ const sequelize = new Sequelize(
     dialect: config.db.dialect,
     port: config.db.port,
     logging: false,
+    dialectOptions: {
+      charset: "utf8mb4",
+      // collate: "utf8mb4_unicode_ci",
+    },
   }
 );
 
 try {
   await sequelize.authenticate();
-  console.log("Database connected successfully.");
+  console.log("✅ Database connected successfully.");
 } catch (err) {
-  console.error("Unable to connect to the database:", err);
+  console.error("❌ Unable to connect to the database:", err);
   process.exit(1);
 }
 

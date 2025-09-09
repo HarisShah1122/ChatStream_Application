@@ -72,6 +72,7 @@ const SideDrawer = () => {
       setSearchResult(data);
       setLoading(false);
     } catch (error) {
+      console.error("❌ handleSearch error:", error); 
       toast({
         title: "Error Occurred!",
         description: "Failed to Load the Search Results",
@@ -96,6 +97,7 @@ const SideDrawer = () => {
       setLoadingChat(false);
       onClose();
     } catch (error) {
+      console.error("❌ handleSearch error:", error); 
       toast({
         title: "Error fetching chat",
         description: error.message,

@@ -1,5 +1,4 @@
-
-import { Sequelize, DataTypes } from "sequelize";
+import { DataTypes } from "sequelize";
 import sequelize from "../config/database.js";
 
 const Message = sequelize.define(
@@ -10,10 +9,9 @@ const Message = sequelize.define(
       defaultValue: DataTypes.UUIDV4,
       primaryKey: true,
     },
-    sender: { 
+    senderId: {
       type: DataTypes.UUID,
       allowNull: false,
-      references: { model: "User", key: "id" },
     },
     content: {
       type: DataTypes.TEXT,
@@ -22,16 +20,12 @@ const Message = sequelize.define(
         this.setDataValue("content", value.trim());
       },
     },
-    chat: {
+    chatId: {
       type: DataTypes.UUID,
       allowNull: false,
-      references: { model: "Chat", key: "id" },
     },
   },
-  {
-    tableName: "messages",
-    timestamps: true,
-  }
+  { tableName: "messages", timestamps: true }
 );
 
 export default Message;
