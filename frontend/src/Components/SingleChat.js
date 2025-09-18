@@ -20,12 +20,8 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPaperPlane } from "@fortawesome/free-solid-svg-icons";
 import io from "socket.io-client";
 
-// ✅ Handle local vs deployed backend
-const API_BASE_URL =
-  process.env.REACT_APP_API_URL || "http://localhost:8081";
-const ENDPOINT =
-  process.env.REACT_APP_SOCKET_URL || "http://localhost:8081";
-
+const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:8081";
+const ENDPOINT = process.env.REACT_APP_SOCKET_URL || "http://localhost:8081";
 
 let socket, selectedChatCompare;
 
@@ -44,7 +40,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
 
   const countNewlines = (text) => (text.match(/\n/g) || []).length;
 
-  // ✅ Fetch messages with correct API URL
   const fetchMessages = async () => {
     if (!selectedChat) return;
     try {
@@ -72,10 +67,10 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     }
   };
 
-  // ✅ Send message with correct API URL
   const sendMessage = async () => {
     if (!newMessage.trim()) return;
     socket.emit("stop typing", selectedChat._id);
+
     try {
       const config = {
         headers: {
@@ -83,20 +78,46 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
           Authorization: `Bearer ${user.token}`,
         },
       };
+
       const messageContent = newMessage.replace(/\n/g, "<br>");
-      const { data } = await axios.post(
+
+      // Send user message
+      const { data: userMsg } = await axios.post(
         `${API_BASE_URL}/api/message`,
         { content: messageContent, chatId: selectedChat._id },
         config
       );
-      socket.emit("new message", data);
-      setMessages([...messages, data]);
+
+      socket.emit("new message", userMsg);
+      setMessages([...messages, userMsg]);
       setNewMessage("");
+      setFetchAgain(!fetchAgain);
+
+      // Send to AI and receive response
+      const { data: aiRes } = await axios.post(
+        `${API_BASE_URL}/api/ai/reply`,
+        { message: messageContent },
+        config
+      );
+
+      const aiReply = {
+        _id: `ai-${Date.now()}`, // temporary ID for frontend
+        content: aiRes.reply,
+        sender: {
+          _id: "ai_bot",
+          name: "AI Assistant",
+          email: "ai@chat.app",
+          pic: "", // optionally include avatar
+        },
+        chat: { _id: selectedChat._id },
+      };
+
+      setMessages((prev) => [...prev, aiReply]);
       setFetchAgain(!fetchAgain);
     } catch (error) {
       toast({
         title: "Error Occurred",
-        description: "Failed to send the Message",
+        description: "Failed to send the Message or get AI reply",
         status: "error",
         duration: 2000,
         isClosable: true,
@@ -124,7 +145,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     }, 1000);
   };
 
-  // ✅ Setup socket only once
   useEffect(() => {
     socket = io(ENDPOINT);
     socket.emit("setup", user);
@@ -146,7 +166,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     selectedChatCompare = selectedChat;
   }, [selectedChat]);
 
-  // ✅ Handle new messages
   useEffect(() => {
     socket.on("message recieved", (newMessageRecieved) => {
       if (
@@ -269,7 +288,7 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
           justifyContent="center"
           h="100%"
         >
-          <Text fontSize="3xl" pb={3}>
+                    <Text fontSize="3xl" pb={3}>
             Click on a user to start chatting
           </Text>
         </Box>
