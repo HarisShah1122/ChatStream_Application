@@ -1,7 +1,8 @@
 import { Sequelize, DataTypes } from "sequelize";
 import sequelize from "../config/database.js";
-import User from "./userModel.js";
-import Message from "./messageModel.js";
+
+// NOTE: Associations are defined in models/index.js to avoid circular dependencies
+// Do NOT define associations here
 
 const Chat = sequelize.define(
   "Chat",
@@ -25,12 +26,10 @@ const Chat = sequelize.define(
     groupAdmin: {
       type: DataTypes.UUID,
       allowNull: true,
-      references: { model: User, key: "id" },
     },
     latestMessage: {
       type: DataTypes.UUID,
       allowNull: true,
-      references: { model: Message, key: "id" },
     },
   },
   {
@@ -38,14 +37,5 @@ const Chat = sequelize.define(
     timestamps: true,
   }
 );
-
-Chat.belongsTo(User, { as: "groupAdminRef", foreignKey: "groupAdmin" });
-Chat.belongsTo(Message, { as: "latestMessageRef", foreignKey: "latestMessage" });
-Chat.belongsToMany(User, {
-  through: "Chat_Users",
-  foreignKey: "chatId",
-  otherKey: "userId",
-  as: "users",
-});
 
 export default Chat;

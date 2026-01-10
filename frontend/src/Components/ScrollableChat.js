@@ -7,11 +7,9 @@ import {
   isSameSenderMargin,
   isSameUser,
 } from "../config/ChatLogics";
-import mockMessages from "../data/mockMessages";
-
 const ScrollableChat = ({ messages }) => {
   const { user } = ChatState();
-  const displayMessages = messages && messages.length > 0 ? messages : mockMessages;
+  const displayMessages = messages && messages.length > 0 ? messages : [];
   const scrollRef = useRef();
 
   useEffect(() => {
@@ -27,7 +25,12 @@ const ScrollableChat = ({ messages }) => {
       }}
       className="scrollable-chat"
     >
-      {displayMessages.map((m, i) => (
+      {displayMessages.length === 0 ? (
+        <div style={{ textAlign: "center", padding: "20px", color: "gray" }}>
+          No messages yet. Start the conversation!
+        </div>
+      ) : (
+        displayMessages.map((m, i) => (
         <div
           key={m._id}
           style={{ display: "flex", whiteSpace: "pre-wrap" }}
@@ -58,7 +61,8 @@ const ScrollableChat = ({ messages }) => {
             dangerouslySetInnerHTML={{ __html: m.content }}
           ></span>
         </div>
-      ))}
+      ))
+      )}
     </div>
   );
 };

@@ -1,10 +1,9 @@
 import asyncHandler from "express-async-handler";
 import { Op, literal } from "sequelize";
-import Chat from "../models/chatModel.js";
-import User from "../models/userModel.js";
-import Message from "../models/messageModel.js";
-import ChatUsers from "../models/chatUsersModel.js";
+// Import from index to ensure associations are loaded
+import { Chat, User, Message, ChatUsers } from "../models/index.js";
 import sequelize from "../config/database.js";
+import { transformResponse } from "../utils/transformResponse.js";
 
 export const accessChat = asyncHandler(async (req, res) => {
   const { userId } = req.body;
@@ -38,7 +37,7 @@ export const accessChat = asyncHandler(async (req, res) => {
   });
 
   if (isChat.length > 0) {
-    res.send(isChat[0]);
+    res.send(transformResponse(isChat[0]));
   } else {
     const createdChat = await Chat.create({
       chatName: "sender",
@@ -62,7 +61,7 @@ export const accessChat = asyncHandler(async (req, res) => {
       ],
     });
 
-    res.status(200).json(fullChat);
+    res.status(200).json(transformResponse(fullChat));
   }
 });
 
@@ -88,7 +87,7 @@ export const fetchChats = asyncHandler(async (req, res) => {
     order: [["updatedAt", "DESC"]],
   });
 
-  res.status(200).send(results);
+  res.status(200).send(transformResponse(results));
 });
 
 export const createGroupChat = asyncHandler(async (req, res) => {
@@ -97,8 +96,8 @@ export const createGroupChat = asyncHandler(async (req, res) => {
   }
 
   let users = JSON.parse(req.body.users);
-  if (users.length < 2) {
-    return res.status(400).send("More than 2 users are required to form a group chat");
+  if (users.length < 1) {
+    return res.status(400).send({ message: "At least 1 user is required to create a group chat" });
   }
 
   users.push(req.user.id);
@@ -119,7 +118,7 @@ export const createGroupChat = asyncHandler(async (req, res) => {
     ],
   });
 
-  res.status(200).json(fullGroupChat);
+  res.status(200).json(transformResponse(fullGroupChat));
 });
 
 export const renameGroup = asyncHandler(async (req, res) => {
@@ -141,7 +140,7 @@ export const renameGroup = asyncHandler(async (req, res) => {
     ],
   });
 
-  res.json(updatedChat);
+  res.json(transformResponse(updatedChat));
 });
 
 export const removeFromGroup = asyncHandler(async (req, res) => {
@@ -163,7 +162,7 @@ export const removeFromGroup = asyncHandler(async (req, res) => {
     ],
   });
 
-  res.json(updatedChat);
+  res.json(transformResponse(updatedChat));
 });
 
 export const addToGroup = asyncHandler(async (req, res) => {
@@ -185,7 +184,7 @@ export const addToGroup = asyncHandler(async (req, res) => {
     ],
   });
 
-  res.json(updatedChat);
+  res.json(transformResponse(updatedChat));
 });
 
 export const deleteGroupChat = asyncHandler(async (req, res) => {

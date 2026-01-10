@@ -28,6 +28,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faSearch } from "@fortawesome/free-solid-svg-icons";
 import { ChatState } from "../context/chatProvider";
 import ProfileModal from "./ProfileModal";
+import SettingsModal from "./SettingsModal";
 import { useHistory } from "react-router-dom";
 import ChatLoading from "./ChatLoading";
 import UserListItem from "./UserAvatar/UserListItem";
@@ -61,27 +62,39 @@ const SideDrawer = () => {
   };
 
   const handleSearch = async (query) => {
-    if (!query) return setSearchResult([]);
+    if (!query || query.trim().length < 1) {
+      setSearchResult([]);
+      return;
+    }
 
     try {
       setLoading(true);
       const config = {
         headers: { Authorization: `Bearer ${user.token}` },
       };
-      const { data } = await axios.get(`/api/user?search=${query}`, config);
-      setSearchResult(data);
+      const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:8081";
+      const searchQuery = encodeURIComponent(query.trim());
+      const { data } = await axios.get(`${API_BASE_URL}/api/user?search=${searchQuery}`, config);
+      
+      // Filter out current user from results
+      const filteredData = Array.isArray(data) 
+        ? data.filter(u => (u._id || u.id) !== (user._id || user.id))
+        : [];
+      
+      setSearchResult(filteredData);
       setLoading(false);
     } catch (error) {
       console.error("❌ handleSearch error:", error); 
       toast({
         title: "Error Occurred!",
-        description: "Failed to Load the Search Results",
+        description: error.response?.data?.message || "Failed to Load the Search Results",
         status: "error",
         duration: 2000,
         isClosable: true,
         position: "bottom-left",
       });
       setLoading(false);
+      setSearchResult([]);
     }
   };
 
@@ -91,7 +104,8 @@ const SideDrawer = () => {
       const config = {
         headers: { "Content-type": "application/json", Authorization: `Bearer ${user.token}` },
       };
-      const { data } = await axios.post(`/api/chat`, { userId }, config);
+      const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:8081";
+      const { data } = await axios.post(`${API_BASE_URL}/api/chat`, { userId }, config);
       if (!chats.find((c) => c._id === data._id)) setChats([data, ...chats]);
       setSelectedChat(data);
       setLoadingChat(false);
@@ -168,10 +182,27 @@ const SideDrawer = () => {
           {/* User Menu */}
           <Menu>
             <MenuButton as={Button} rightIcon={<ChevronDownIcon />} style={{ background: "transparent" }}>
-              <Avatar size="sm" cursor="pointer" name={user.name} src={user.photo} />
+              <Avatar 
+                size="sm" 
+                cursor="pointer" 
+                name={user?.name || "User"} 
+                src={(user?.photo || user?.pic) || undefined}
+                onError={(e) => {
+                  console.log("Avatar image error - user data:", user);
+                  console.log("Photo field:", user?.photo);
+                  console.log("Pic field:", user?.pic);
+                  // Hide broken image, show initials instead
+                  e.target.style.display = 'none';
+                }}
+              />
             </MenuButton>
             <MenuList>
-              <ProfileModal user={user}><MenuItem>My Profile</MenuItem></ProfileModal>
+              <ProfileModal user={user}>
+                <MenuItem>My Profile</MenuItem>
+              </ProfileModal>
+              <SettingsModal>
+                <MenuItem>Settings</MenuItem>
+              </SettingsModal>
               <MenuDivider />
               <MenuItem onClick={logoutHandler}>Logout</MenuItem>
             </MenuList>
@@ -193,6 +224,11 @@ const SideDrawer = () => {
                 placeholder="Search by name or email"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                onKeyPress={(e) => {
+                  if (e.key === "Enter") {
+                    handleSearch(search);
+                  }
+                }}
                 borderRightRadius={0}
                 borderLeftRadius="2xl"
                 p={0}

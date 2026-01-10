@@ -1,7 +1,8 @@
 import asyncHandler from "express-async-handler";
-import User from "../models/userModel.js";
+import { User } from "../models/index.js";
 import generateToken from "../config/generateToken.js";
 import { Op } from "sequelize";
+import { transformResponse } from "../utils/transformResponse.js";
 
 // @desc   Register a new user
 // @route  POST /api/user
@@ -30,13 +31,16 @@ const registerUser = asyncHandler(async (req, res) => {
   });
 
   if (user) {
-    res.status(201).json({
+    const userResponse = {
+      _id: user.id,
       id: user.id,
       name: user.name,
       email: user.email,
       photo: user.photo,
+      pic: user.photo,
       token: generateToken(user.id),
-    });
+    };
+    res.status(201).json(userResponse);
   } else {
     res.status(400);
     throw new Error("Failed to create user");
@@ -52,13 +56,16 @@ const authUser = asyncHandler(async (req, res) => {
   const user = await User.findOne({ where: { email } });
 
   if (user && (await user.matchPassword(password))) {
-    res.json({
+    const userResponse = {
+      _id: user.id,
       id: user.id,
       name: user.name,
       email: user.email,
       photo: user.photo,
+      pic: user.photo,
       token: generateToken(user.id),
-    });
+    };
+    res.json(userResponse);
   } else {
     res.status(400);
     throw new Error("Invalid email or password");
@@ -82,7 +89,31 @@ const allUsers = asyncHandler(async (req, res) => {
     attributes: { exclude: ["password"] }, 
   });
 
-  res.json(users);
+  res.json(transformResponse(users));
 });
 
-export { registerUser, authUser, allUsers };
+// @desc   Get current user profile
+// @route  GET /api/user/profile
+// @access Private
+const getUserProfile = asyncHandler(async (req, res) => {
+  const user = await User.findByPk(req.user.id, {
+    attributes: { exclude: ["password"] },
+  });
+
+  if (user) {
+    const userResponse = {
+      _id: user.id,
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      photo: user.photo,
+      pic: user.photo,
+    };
+    res.json(userResponse);
+  } else {
+    res.status(404);
+    throw new Error("User not found");
+  }
+});
+
+export { registerUser, authUser, allUsers, getUserProfile };

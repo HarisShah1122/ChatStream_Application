@@ -21,6 +21,10 @@ const __dirname = path.dirname(__filename);
 
 dotenv.config();
 
+// Import models FIRST to ensure associations are initialized before any routes
+// This must happen before importing routes that use the models
+import "../models/index.js";
+
 // Connect to DB
 (async () => {
   try {
@@ -52,7 +56,9 @@ app.use(
 // Handle preflight
 app.options("*", cors());
 
-app.use(express.json());
+// Increase body size limit to handle base64 images (50MB)
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // API Routes
 app.use("/api/user", userRoutes);
@@ -92,7 +98,9 @@ io.on("connection", (socket) => {
   console.log("⚡ New client connected");
 
   socket.on("setup", (userData) => {
-    socket.join(userData.id);
+    // Handle both _id and id for compatibility
+    const userId = userData._id || userData.id;
+    socket.join(userId);
     socket.emit("connected");
   });
 
@@ -106,13 +114,22 @@ io.on("connection", (socket) => {
 
   socket.on("new message", (newMessageReceived) => {
     const chat = newMessageReceived.chat;
-    if (!chat.users) {
-      console.log("chat.users not defined");
+    if (!chat || !chat.users) {
+      console.log("chat.users not defined, message:", newMessageReceived);
+      // Try to broadcast to all connected clients if chat.users is missing
+      io.emit("message received", newMessageReceived);
       return;
     }
+    
     chat.users.forEach((user) => {
-      if (user.id === newMessageReceived.sender.id) return;
-      socket.in(user.id).emit("message received", newMessageReceived);
+      // Handle both _id and id for compatibility
+      const userId = user._id || user.id;
+      const senderId = newMessageReceived.sender?._id || newMessageReceived.sender?.id;
+      
+      // Don't send message back to sender, but allow AI messages
+      if (userId === senderId && newMessageReceived.sender?._id !== "ai_bot") return;
+      
+      socket.in(userId).emit("message received", newMessageReceived);
     });
   });
 

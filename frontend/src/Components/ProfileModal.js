@@ -55,8 +55,16 @@ const ProfileModal = ({ user, children }) => {
             <Image
               borderRadius="full"
               boxSize={isSmallScreen ? "70px" : "150px"}
-              src={user.photo}
-              alt={user.name}
+              src={(user?.photo || user?.pic) || "https://via.placeholder.com/150?text=No+Photo"}
+              alt={user?.name || "User"}
+              fallbackSrc="https://via.placeholder.com/150?text=No+Photo"
+              objectFit="cover"
+              onError={(e) => {
+                console.log("Profile image error - user data:", user);
+                console.log("Photo field:", user?.photo);
+                console.log("Pic field:", user?.pic);
+                e.target.src = "https://via.placeholder.com/150?text=No+Photo";
+              }}
             />
             <Text
               fontSize={

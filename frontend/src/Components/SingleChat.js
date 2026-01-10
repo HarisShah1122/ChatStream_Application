@@ -36,7 +36,13 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
   const { user, selectedChat, setSelectedChat, notification, setNotification } =
     ChatState();
 
-  const handleSpeechResult = (result) => setNewMessage(result);
+  const handleSpeechResult = (result) => {
+    if (result && result.trim()) {
+      setNewMessage(result.trim());
+      // Optionally auto-send after voice input (uncomment if desired)
+      // setTimeout(() => sendMessage(), 500);
+    }
+  };
 
   const countNewlines = (text) => (text.match(/\n/g) || []).length;
 
@@ -53,13 +59,16 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
       );
       setMessages(data);
       setLoading(false);
-      socket.emit("join chat", selectedChat._id);
+      if (socket && socketConnected) {
+        socket.emit("join chat", selectedChat._id);
+      }
     } catch (error) {
+      console.error("Error fetching messages:", error);
       toast({
         title: "Error Occurred",
-        description: "Failed to Load the Messages",
+        description: error.response?.data?.message || "Failed to Load the Messages",
         status: "error",
-        duration: 2000,
+        duration: 3000,
         isClosable: true,
         position: "bottom",
       });
@@ -68,8 +77,46 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
   };
 
   const sendMessage = async () => {
-    if (!newMessage.trim()) return;
-    socket.emit("stop typing", selectedChat._id);
+    const messageToSend = newMessage.trim();
+    if (!messageToSend) {
+      toast({
+        title: "Empty message",
+        description: "Please type a message",
+        status: "warning",
+        duration: 2000,
+        isClosable: true,
+        position: "bottom",
+      });
+      return;
+    }
+    
+    if (!selectedChat || !selectedChat._id) {
+      toast({
+        title: "Error",
+        description: "Please select a chat first",
+        status: "warning",
+        duration: 2000,
+        isClosable: true,
+        position: "bottom",
+      });
+      return;
+    }
+
+    if (!user || !user.token) {
+      toast({
+        title: "Authentication Error",
+        description: "Please login again",
+        status: "error",
+        duration: 2000,
+        isClosable: true,
+        position: "bottom",
+      });
+      return;
+    }
+
+    if (socket && socketConnected) {
+      socket.emit("stop typing", selectedChat._id);
+    }
 
     try {
       const config = {
@@ -79,47 +126,138 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
         },
       };
 
-      const messageContent = newMessage.replace(/\n/g, "<br>");
+      const messageContent = newMessage.trim().replace(/\n/g, "<br>");
+      
+      // Use chatId (handle both _id and id formats)
+      const chatId = selectedChat._id || selectedChat.id;
+      
+      if (!chatId) {
+        throw new Error("Invalid chat ID");
+      }
+
+      console.log("Sending message:", { content: messageContent, chatId, userId: user._id });
 
       // Send user message
       const { data: userMsg } = await axios.post(
         `${API_BASE_URL}/api/message`,
-        { content: messageContent, chatId: selectedChat._id },
+        { content: messageContent, chatId: chatId },
         config
       );
+      
+      console.log("Message sent successfully:", userMsg);
 
-      socket.emit("new message", userMsg);
-      setMessages([...messages, userMsg]);
+      // Transform response if needed (ensure _id format)
+      const transformedMessage = {
+        ...userMsg,
+        _id: userMsg._id || userMsg.id,
+        sender: userMsg.sender || userMsg.senderRef || {
+          _id: user._id,
+          name: user.name,
+          email: user.email,
+          pic: user.pic || user.photo,
+        },
+        chat: userMsg.chat || userMsg.chatRef || {
+          _id: selectedChat._id,
+          users: selectedChat.users || [],
+        },
+      };
+
+      // Ensure chat.users is included for socket broadcasting
+      if (!transformedMessage.chat.users && selectedChat.users) {
+        transformedMessage.chat.users = selectedChat.users;
+      }
+
+      // Emit to socket if connected
+      if (socket) {
+        if (socketConnected) {
+          console.log("Emitting message to socket:", transformedMessage);
+          socket.emit("new message", transformedMessage);
+        } else {
+          console.warn("Socket not connected, attempting to reconnect...");
+          socket.connect();
+        }
+      }
+      
+      setMessages([...messages, transformedMessage]);
       setNewMessage("");
       setFetchAgain(!fetchAgain);
 
-      // Send to AI and receive response
-      const { data: aiRes } = await axios.post(
-        `${API_BASE_URL}/api/ai/reply`,
-        { message: messageContent },
-        config
-      );
+      // Check if AI auto-response is enabled
+      const aiSettings = JSON.parse(localStorage.getItem("aiSettings") || "{}");
+      if (aiSettings.enabled && aiSettings.autoResponse && !selectedChat.isGroupChat) {
+        // Delay AI response based on settings
+        setTimeout(async () => {
+          try {
+            const aiConfig = {
+              headers: {
+                "Content-type": "application/json",
+                Authorization: `Bearer ${user.token}`,
+              },
+            };
 
-      const aiReply = {
-        _id: `ai-${Date.now()}`, // temporary ID for frontend
-        content: aiRes.reply,
-        sender: {
-          _id: "ai_bot",
-          name: "AI Assistant",
-          email: "ai@chat.app",
-          pic: "", // optionally include avatar
-        },
-        chat: { _id: selectedChat._id },
-      };
+            const { data: aiRes } = await axios.post(
+              `${API_BASE_URL}/api/ai/reply`,
+              { message: messageContent },
+              aiConfig
+            );
 
-      setMessages((prev) => [...prev, aiReply]);
-      setFetchAgain(!fetchAgain);
+            const aiReply = {
+              _id: `ai-${Date.now()}`,
+              content: aiRes.reply,
+              sender: {
+                _id: "ai_bot",
+                name: "AI Assistant",
+                email: "ai@chat.app",
+                pic: "",
+              },
+              chat: {
+                _id: selectedChat._id,
+                users: selectedChat.users || [],
+              },
+              createdAt: new Date().toISOString(),
+            };
+
+            setMessages((prev) => [...prev, aiReply]);
+            setFetchAgain(!fetchAgain);
+
+            // Broadcast AI message via socket
+            if (socket && socketConnected) {
+              socket.emit("new message", aiReply);
+            }
+          } catch (error) {
+            console.error("AI response error:", error);
+            // Don't show error toast for AI failures, just log
+          }
+        }, aiSettings.responseDelay || 1000);
+      }
     } catch (error) {
+      console.error("Error sending message:", error);
+      console.error("Error details:", {
+        message: error.message,
+        response: error.response?.data,
+        status: error.response?.status,
+        chatId: selectedChat._id,
+        hasToken: !!user?.token,
+      });
+      
+      let errorMessage = "Failed to send the message";
+      
+      if (error.response) {
+        // Server responded with error
+        errorMessage = error.response.data?.message || error.response.data || `Server error: ${error.response.status}`;
+      } else if (error.request) {
+        // Request made but no response
+        errorMessage = "No response from server. Please check your connection.";
+      } else {
+        // Error in request setup
+        errorMessage = error.message || "Failed to send the message";
+      }
+      
       toast({
         title: "Error Occurred",
-        description: "Failed to send the Message or get AI reply",
+        description: errorMessage,
         status: "error",
-        duration: 2000,
+        duration: 4000,
         isClosable: true,
         position: "bottom",
       });
@@ -145,17 +283,51 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     }, 1000);
   };
 
+  const handleKeyPress = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  };
+
   useEffect(() => {
-    socket = io(ENDPOINT);
+    if (!user) return;
+
+    socket = io(ENDPOINT, {
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionDelay: 1000,
+    });
+    
     socket.emit("setup", user);
-    socket.on("connected", () => setSocketConnected(true));
+    
+    socket.on("connect", () => {
+      console.log("Socket connected:", socket.id);
+      setSocketConnected(true);
+    });
+    
+    socket.on("connected", () => {
+      console.log("Socket confirmed connected");
+      setSocketConnected(true);
+    });
+    
+    socket.on("disconnect", () => {
+      console.log("Socket disconnected");
+      setSocketConnected(false);
+    });
+    
     socket.on("typing", () => setIsTyping(true));
     socket.on("stop typing", () => setIsTyping(false));
 
     return () => {
-      socket.off("connected");
-      socket.off("typing");
-      socket.off("stop typing");
+      if (socket) {
+        socket.off("connect");
+        socket.off("connected");
+        socket.off("disconnect");
+        socket.off("typing");
+        socket.off("stop typing");
+        socket.disconnect();
+      }
     };
   }, [user]);
 
@@ -167,21 +339,31 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
   }, [selectedChat]);
 
   useEffect(() => {
-    socket.on("message recieved", (newMessageRecieved) => {
+    if (!socket) return;
+
+    const handleMessageReceived = (newMessageReceived) => {
       if (
         !selectedChatCompare ||
-        selectedChatCompare._id !== newMessageRecieved.chat._id
+        selectedChatCompare._id !== newMessageReceived.chat?._id
       ) {
-        if (!notification.find((n) => n._id === newMessageRecieved._id)) {
-          setNotification([newMessageRecieved, ...notification]);
+        if (!notification.find((n) => n._id === newMessageReceived._id)) {
+          setNotification([newMessageReceived, ...notification]);
           setFetchAgain(!fetchAgain);
         }
       } else {
-        setMessages((prev) => [...prev, newMessageRecieved]);
+        setMessages((prev) => [...prev, newMessageReceived]);
         setFetchAgain(!fetchAgain);
       }
-    });
-  }, [notification, fetchAgain]);
+    };
+
+    socket.on("message received", handleMessageReceived);
+
+    return () => {
+      if (socket) {
+        socket.off("message received", handleMessageReceived);
+      }
+    };
+  }, [notification, fetchAgain, selectedChatCompare]);
 
   return (
     <>
@@ -257,9 +439,10 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
           <FormControl display="flex" mt={3}>
             <Textarea
               bg="white"
-              placeholder="Type a message..."
+              placeholder="Type a message... (Press Enter to send, Shift+Enter for new line)"
               value={newMessage}
               onChange={typingHandler}
+              onKeyPress={handleKeyPress}
               borderRadius="20px"
               minHeight="48px"
               rows={
@@ -276,6 +459,10 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
               borderRadius="50%"
               p={0}
               ml={1}
+              isDisabled={!newMessage.trim() || loading}
+              _hover={{ bg: "#064e47" }}
+              title="Send message"
+              aria-label="Send message"
             >
               <FontAwesomeIcon icon={faPaperPlane} style={{ color: "white" }} />
             </Button>

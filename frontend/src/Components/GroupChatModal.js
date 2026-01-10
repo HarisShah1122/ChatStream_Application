@@ -104,11 +104,13 @@ const GroupChatModal = ({ children }) => {
         position: "bottom",
       });
     } catch (error) {
+      console.error("Error creating group chat:", error);
+      const errorMessage = error.response?.data?.message || error.response?.data || error.message || "Failed to create the chat";
       toast({
         title: "Failed to create the chat",
-        description: error.response?.data || error.message,
+        description: errorMessage,
         status: "error",
-        duration: 2000,
+        duration: 3000,
         isClosable: true,
         position: "bottom",
       });
